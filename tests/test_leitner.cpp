@@ -11,6 +11,8 @@ private slots:
     void testProcessWrongAnswer();
     void testReviewIntervals();
     void testGetCardsForReview();
+    void testInvalidIndex();
+    void testMaxBoxLevel();
 };
 
 void TestLeitner::testAddCard()
@@ -66,6 +68,31 @@ void TestLeitner::testGetCardsForReview()
 
     system.processAnswer(0, true);
     QCOMPARE(system.getCardsForReview().size(), 1);
+}
+
+void TestLeitner::testInvalidIndex()
+{
+    LeitnerSystem system;
+    system.addCard("test", "тест");
+
+    system.processAnswer(-1, true);
+    system.processAnswer(10, true);
+
+    QCOMPARE(system.getCardCount(), 1);
+}
+
+void TestLeitner::testMaxBoxLevel()
+{
+    LeitnerSystem system;
+    system.addCard("max", "макс");
+
+    for(int i = 0; i < 5; i++) {
+        system.processAnswer(0, true);
+    }
+
+    system.processAnswer(0, true);
+
+    QCOMPARE(system.getCardCount(), 1);
 }
 
 QTEST_MAIN(TestLeitner)
