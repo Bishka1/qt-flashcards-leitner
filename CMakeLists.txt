@@ -8,3 +8,4 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Test)
 
 add_subdirectory(src)
+add_subdirectory(tests)
