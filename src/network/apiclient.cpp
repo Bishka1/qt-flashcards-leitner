@@ -52,7 +52,7 @@ void ApiClient::requestBatchOfWords()
 
 void ApiClient::translateWord(const QString& word)
 {
-    QString url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ru&dt=t&q=" + word;
+    QString url = "http://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ru&dt=t&q=" + word;
     QNetworkRequest req((QUrl(url)));
     req.setHeader(QNetworkRequest::UserAgentHeader, "Mozilla/5.0");
 
