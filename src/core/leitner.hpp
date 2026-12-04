@@ -8,6 +8,7 @@ struct Card {
     QString translation;
     int boxLevel = 1;
     QDateTime nextReviewDate;
+    bool lastAnswerCorrect = false;
 };
 
 class LeitnerSystem {
@@ -17,6 +18,12 @@ public:
     void processAnswer(int cardIndex, bool isCorrect);
     QList<Card> getCardsForReview();
     int getCardCount() const;
+    int getCardIndexByWord(const QString& word) const;
+
+    void resetRound();
+    QList<Card> getRoundResults() const;
+
+    void removeCorrectCards();
 
 private:
     QList<Card> m_cards;

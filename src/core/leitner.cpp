@@ -25,6 +25,8 @@ void LeitnerSystem::addCard(const QString& word, const QString& translation) {
 void LeitnerSystem::processAnswer(int cardIndex, bool isCorrect) {
     if (cardIndex < 0 || cardIndex >= m_cards.size()) return;
 
+    m_cards[cardIndex].lastAnswerCorrect = isCorrect;
+
     if (isCorrect) {
         if (m_cards[cardIndex].boxLevel < 5) {
             m_cards[cardIndex].boxLevel++;
@@ -50,4 +52,32 @@ QList<Card> LeitnerSystem::getCardsForReview() {
 
 int LeitnerSystem::getCardCount() const {
     return m_cards.size();
+}
+
+int LeitnerSystem::getCardIndexByWord(const QString& word) const {
+    for (int i = 0; i < m_cards.size(); ++i) {
+        if (m_cards[i].word == word) return i;
+    }
+    return -1;
+}
+
+void LeitnerSystem::resetRound() {
+    for (auto& card : m_cards) {
+        card.nextReviewDate = QDateTime::currentDateTime();
+    }
+}
+
+QList<Card> LeitnerSystem::getRoundResults() const {
+    return m_cards;
+}
+
+void LeitnerSystem::removeCorrectCards()
+{
+    QList<Card> remainingCards;
+    for (const Card& card : m_cards) {
+        if (!card.lastAnswerCorrect) {
+            remainingCards.append(card);
+        }
+    }
+    m_cards = remainingCards;
 }

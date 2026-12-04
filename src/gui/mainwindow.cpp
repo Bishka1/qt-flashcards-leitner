@@ -1,111 +1,227 @@
 #include "mainwindow.hpp"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QDebug>
+#include <QRandomGenerator>
+#include <algorithm>
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_waitingForNext(false), m_expectedWords(0)
 {
     setWindowTitle("Flashcards (Leitner)");
-    resize(400, 300);
+    resize(600, 500);
 
     QWidget* centralWidget = new QWidget(this);
     setCentralWidget(centralWidget);
 
-    m_wordLabel = new QLabel("Нажмите 'Начать'", centralWidget);
+    m_wordLabel = new QLabel("Загрузка...", centralWidget);
     m_wordLabel->setAlignment(Qt::AlignCenter);
     QFont font = m_wordLabel->font();
-    font.setPointSize(24);
+    font.setPointSize(32);
     font.setBold(true);
     m_wordLabel->setFont(font);
 
-    m_translationLabel = new QLabel("", centralWidget);
-    m_translationLabel->setAlignment(Qt::AlignCenter);
-    m_translationLabel->setFont(font);
-    m_translationLabel->setStyleSheet("color: green;");
+    m_roundResultsLabel = new QLabel("", centralWidget);
+    m_roundResultsLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    m_roundResultsLabel->setWordWrap(true);
+    m_roundResultsLabel->hide();
 
-    m_showAnswerBtn = new QPushButton("Показать ответ", centralWidget);
-    m_correctBtn = new QPushButton("Знаю", centralWidget);
-    m_wrongBtn = new QPushButton("Не знаю", centralWidget);
+    m_nextRoundBtn = new QPushButton("Перейти к следующему раунду", centralWidget);
+    m_nextRoundBtn->setFixedHeight(50);
+    m_nextRoundBtn->hide();
 
-    m_showAnswerBtn->setFixedHeight(40);
-    m_correctBtn->setFixedHeight(40);
-    m_wrongBtn->setFixedHeight(40);
-
-    m_correctBtn->hide();
-    m_wrongBtn->hide();
+    m_nextCardBtn = new QPushButton("Дальше", centralWidget);
+    m_nextCardBtn->setFixedHeight(50);
+    m_nextCardBtn->hide();
 
     QVBoxLayout* mainLayout = new QVBoxLayout(centralWidget);
     mainLayout->addWidget(m_wordLabel, 1);
-    mainLayout->addWidget(m_translationLabel, 1);
+    mainLayout->addWidget(m_roundResultsLabel, 2);
 
-    QHBoxLayout* btnLayout = new QHBoxLayout();
-    btnLayout->addWidget(m_showAnswerBtn);
-    btnLayout->addWidget(m_correctBtn);
-    btnLayout->addWidget(m_wrongBtn);
+    QGridLayout* gridLayout = new QGridLayout();
+    for (int i = 0; i < 4; ++i) {
+        QPushButton* btn = new QPushButton("Вариант", centralWidget);
+        btn->setFixedHeight(60);
+        QFont btnFont = btn->font();
+        btnFont.setPointSize(14);
+        btn->setFont(btnFont);
+        m_optionButtons.append(btn);
+        gridLayout->addWidget(btn, i / 2, i % 2);
+        connect(btn, &QPushButton::clicked, this, &MainWindow::checkAnswer);
+    }
+    mainLayout->addLayout(gridLayout);
+    mainLayout->addWidget(m_nextCardBtn);
+    mainLayout->addWidget(m_nextRoundBtn);
 
-    mainLayout->addLayout(btnLayout);
-    centralWidget->setLayout(mainLayout);
+    connect(m_nextRoundBtn, &QPushButton::clicked, this, &MainWindow::startNewRound);
+    connect(m_nextCardBtn, &QPushButton::clicked, this, &MainWindow::nextCard);
 
-    connect(m_showAnswerBtn, &QPushButton::clicked, this, &MainWindow::showAnswer);
-    connect(m_correctBtn, &QPushButton::clicked, this, &MainWindow::markCorrect);
-    connect(m_wrongBtn, &QPushButton::clicked, this, &MainWindow::markWrong);
-
-    m_system.addCard("Apple", "Яблоко");
-    m_system.addCard("Dog", "Собака");
-    m_system.addCard("Cat", "Кот");
-    m_system.addCard("Car", "Машина");
-
-    loadNextCard();
+    m_socket = new QTcpSocket(this);
+    connect(m_socket, &QTcpSocket::readyRead, this, &MainWindow::onSocketReadyRead);
+    connect(m_socket, &QTcpSocket::connected, this, [this]() {
+        requestNewWord(20);
+    });
+    m_socket->connectToHost("127.0.0.1", 12345);
 }
 
 MainWindow::~MainWindow() {}
 
+void MainWindow::requestNewWord(int count)
+{
+    if (m_socket->state() == QAbstractSocket::ConnectedState) {
+        m_expectedWords = count;
+        m_socket->write(QString("GET_WORD %1").arg(count).toUtf8());
+    }
+}
+
+void MainWindow::onSocketReadyRead()
+{
+    while (m_socket->canReadLine()) {
+        QString line = QString::fromUtf8(m_socket->readLine()).trimmed();
+        if (!line.isEmpty()) {
+            m_system.addCard(line, "Перевод " + line);
+            m_expectedWords--;
+        }
+    }
+
+    if (m_expectedWords <= 0) {
+        if (m_wordLabel->text() == "Загрузка...") {
+            startNewRound();
+        }
+        m_expectedWords = 0;
+    }
+}
+
+void MainWindow::startNewRound()
+{
+    if (m_system.getCardCount() > 0) {
+        m_system.removeCorrectCards();
+    }
+
+    m_system.resetRound();
+    m_roundResultsLabel->hide();
+    m_nextRoundBtn->hide();
+    m_nextCardBtn->hide();
+
+    m_wordLabel->show();
+    for (auto btn : m_optionButtons) {
+        btn->show();
+        btn->setEnabled(true);
+    }
+
+    loadNextCard();
+}
+
 void MainWindow::loadNextCard()
 {
+    m_waitingForNext = false;
+    m_nextCardBtn->hide();
+
+    for (auto btn : m_optionButtons) {
+        btn->show();
+        btn->setEnabled(true);
+        btn->setStyleSheet("");
+    }
+
     QList<Card> cards = m_system.getCardsForReview();
     if (cards.isEmpty()) {
-        m_wordLabel->setText("Все карточки на сегодня пройдены!");
-        m_translationLabel->setText("");
-        m_showAnswerBtn->setEnabled(false);
+        showRoundResults();
         return;
     }
 
-    m_currentCardIndex = 0;
-    m_wordLabel->setText(cards[0].word);
-    m_translationLabel->setText("");
+    Card current = cards.first();
+    m_currentCorrectTranslation = current.translation;
+    m_wordLabel->setText(current.word);
 
-    m_showAnswerBtn->show();
-    m_showAnswerBtn->setEnabled(true);
-    m_correctBtn->hide();
-    m_wrongBtn->hide();
+    QList<QString> options = getRandomOptions(current.translation);
+    options.append(current.translation);
+
+    std::random_device rd;
+    std::mt19937 g(rd());
+    std::shuffle(options.begin(), options.end(), g);
+
+    for (int i = 0; i < 4; ++i) {
+        m_optionButtons[i]->setText(options[i]);
+    }
 }
 
-void MainWindow::showAnswer()
+QList<QString> MainWindow::getRandomOptions(const QString& correctTranslation)
 {
-    QList<Card> cards = m_system.getCardsForReview();
-    if (cards.isEmpty()) return;
+    QList<QString> wrongOptions;
+    QList<Card> allCards = m_system.getRoundResults();
 
-    m_translationLabel->setText(cards[0].translation);
+    for (const Card& c : allCards) {
+        if (c.translation != correctTranslation) {
+            wrongOptions.append(c.translation);
+        }
+    }
 
-    m_showAnswerBtn->hide();
-    m_correctBtn->show();
-    m_wrongBtn->show();
+    while(wrongOptions.size() < 3) {
+        wrongOptions.append("Неверный вариант");
+    }
+
+    std::random_device rd;
+    std::mt19937 g(rd());
+    std::shuffle(wrongOptions.begin(), wrongOptions.end(), g);
+
+    return wrongOptions.mid(0, 3);
 }
 
-void MainWindow::markCorrect()
+void MainWindow::checkAnswer()
 {
-    m_system.processAnswer(m_currentCardIndex, true);
-    loadNextCard();
-}
+    if (m_waitingForNext) return;
 
-void MainWindow::markWrong()
-{
-    m_system.processAnswer(m_currentCardIndex, false);
-    loadNextCard();
+    QPushButton* btn = qobject_cast<QPushButton*>(sender());
+    if (!btn) return;
+
+    QString selectedAnswer = btn->text();
+    bool isCorrect = (selectedAnswer == m_currentCorrectTranslation);
+
+    if (isCorrect) {
+        btn->setStyleSheet("background-color: #4CAF50; color: white;");
+    } else {
+        btn->setStyleSheet("background-color: #f44336; color: white;");
+    }
+
+    for (auto b : m_optionButtons) b->setEnabled(false);
+
+    QString currentWord = m_wordLabel->text();
+    int realIndex = m_system.getCardIndexByWord(currentWord);
+    if (realIndex != -1) {
+        m_system.processAnswer(realIndex, isCorrect);
+    }
+
+    m_waitingForNext = true;
+    m_nextCardBtn->show();
 }
 
 void MainWindow::nextCard()
 {
     loadNextCard();
+}
+
+void MainWindow::showRoundResults()
+{
+    m_wordLabel->hide();
+    for (auto b : m_optionButtons) b->hide();
+    m_nextCardBtn->hide();
+
+    m_roundResultsLabel->show();
+    m_nextRoundBtn->show();
+
+    QString resultsHtml = "<html><body><h2>Результаты раунда:</h2><ul>";
+    for (const Card& card : m_system.getRoundResults()) {
+        if (card.lastAnswerCorrect) {
+            resultsHtml += "<li style='color: green; font-size: 18px;'>" + card.word + " — " + card.translation + "</li>";
+        } else {
+            resultsHtml += "<li style='color: red; font-size: 18px;'>" + card.word + " — " + card.translation + "</li>";
+        }
+    }
+    resultsHtml += "</ul></body></html>";
+
+    m_roundResultsLabel->setText(resultsHtml);
+
+    requestNewWord(20); 
 }

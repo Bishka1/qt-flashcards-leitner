@@ -1,11 +1,13 @@
 #pragma once
-
 #include <QMainWindow>
 #include <QString>
+#include <QTcpSocket>
+#include <QList>
 #include "leitner.hpp"
 
 class QLabel;
 class QPushButton;
+class QGridLayout;
 
 class MainWindow : public QMainWindow
 {
@@ -16,21 +18,27 @@ public:
     ~MainWindow();
 
 private slots:
-    void showAnswer();
+    void checkAnswer();
+    void startNewRound();
+    void onSocketReadyRead();
+    void requestNewWord(int count);
     void nextCard();
-    void markCorrect();
-    void markWrong();
 
 private:
     void loadNextCard();
-    void updateUI();
+    void showRoundResults();
+    QList<QString> getRandomOptions(const QString& correctTranslation);
 
     LeitnerSystem m_system;
-    int m_currentCardIndex = -1;
+    QTcpSocket* m_socket;
 
     QLabel* m_wordLabel;
-    QLabel* m_translationLabel;
-    QPushButton* m_showAnswerBtn;
-    QPushButton* m_correctBtn;
-    QPushButton* m_wrongBtn;
+    QLabel* m_roundResultsLabel;
+    QList<QPushButton*> m_optionButtons;
+    QPushButton* m_nextRoundBtn;
+    QPushButton* m_nextCardBtn;
+
+    QString m_currentCorrectTranslation;
+    bool m_waitingForNext;
+    int m_expectedWords;
 };
