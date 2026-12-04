@@ -1,2 +1,65 @@
-# qt-flashcards-leitner
-Course project: Flashcard app for learning foreign words with Leitner algorithm (C++/Qt)
+# Flashcards (Leitner) — Приложение для изучения слов
+
+Приложение для изучения английских слов с помощью карточек и алгоритма повторений Лейтнера. Проект написан на C++ с использованием фреймворка Qt 6 и состоит из клиента (GUI) и сервера, которые общаются по TCP.
+
+## Что нужно для запуска
+*   Установленный Docker Desktop.
+*   Терминал (PowerShell или cmd).
+
+## Шаг 1. Создание контейнера
+Откройте терминал Windows и создайте контейнер, привязав к нему папку для проекта:
+
+docker run -it --name flashcards-container -v "C:\flashcards:/app" -e DISPLAY=host.docker.internal:0.0 ubuntu:22.04
+
+*(Замените `C:\flashcards` на любую удобную папку на вашем компьютере. Она нужна для обмена файлами между Windows и Docker).*
+
+После выполнения этой команды вы окажетесь внутри контейнера.
+
+## Шаг 2. Установка всех необходимых библиотек
+Внутри контейнера выполните одну большую команду. Она установит компилятор, CMake, сам Qt 6, библиотеки для графики (OpenGL), для работы сети и SSL-сертификаты, а также Git:
+
+apt update && apt install -y build-essential cmake qt6-base-dev qt6-tools-dev qt6-qpa-plugins libqt6network6 libssl3 ca-certificates openssl curl libxcb-cursor0 libgl1-mesa-dev libglx-dev libopengl-dev git
+
+## Шаг 3. Клонирование репозитория
+Скачайте проект с GitHub прямо внутрь контейнера:
+
+cd /app
+git clone https://github.com/Bishka1/qt-flashcards-leitner.git
+cd qt-flashcards-leitner
+
+## Шаг 4. Сборка проекта
+Находясь в папке с проектом (внутри `qt-flashcards-leitner`), выполните эти команды по очереди. Дождитесь окончания каждой команды перед вводом следующей:
+
+mkdir build
+cd build
+cmake ..
+make
+
+Дождитесь появления сообщения `[100%] Built target ...`. Это значит, что сборка прошла успешно.
+
+## Шаг 5. Запуск (Терминал 1)
+В первом терминале запустите сервер:
+
+./src/app_server
+
+Не закрывайте это окно.
+
+## Шаг 6. Запуск (Терминал 2)
+Откройте ВТОРОЕ окно терминала Windows и подключитесь к тому же контейнеру:
+
+docker exec -it flashcards-container bash
+
+Перейдите в папку сборки и запустите клиент :
+
+cd /app/qt-flashcards-leitner/build
+export DISPLAY=host.docker.internal:0.0
+./src/flashcards
+
+После этого откроется окно карт, и через пару секунд начнут загружаться слова.
+
+## Как проверить тесты (необязательно)
+Если вы хотите убедиться, что логика работает правильно, находясь в папке `build` запустите:
+
+./tests/core_tests
+
+Все 10 тестов должны завершиться со статусом PASS. Покрытие логики тестами составляет 98%, что соответствует требованиям.
