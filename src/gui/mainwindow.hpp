@@ -41,4 +41,5 @@ private:
     QString m_currentCorrectTranslation;
     bool m_waitingForNext;
     int m_expectedWords;
+    bool m_isLoading;
 };

@@ -8,7 +8,7 @@
 #include <QRandomGenerator>
 #include <algorithm>
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_waitingForNext(false), m_expectedWords(0)
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_waitingForNext(false), m_expectedWords(0), m_isLoading(false)
 {
     setWindowTitle("Flashcards (Leitner)");
     resize(600, 500);
@@ -72,6 +72,7 @@ void MainWindow::requestNewWord(int count)
 {
     if (m_socket->state() == QAbstractSocket::ConnectedState) {
         m_expectedWords = count;
+        m_isLoading = true;
         m_socket->write(QString("GET_WORD %1").arg(count).toUtf8());
     }
 }
@@ -81,21 +82,32 @@ void MainWindow::onSocketReadyRead()
     while (m_socket->canReadLine()) {
         QString line = QString::fromUtf8(m_socket->readLine()).trimmed();
         if (!line.isEmpty()) {
-            m_system.addCard(line, "Перевод " + line);
+            QStringList parts = line.split(":");
+            if (parts.size() == 2) {
+                QString word = parts[0];
+                QString translation = parts[1];
+                m_system.addCard(word, translation);
+            }
             m_expectedWords--;
         }
     }
 
     if (m_expectedWords <= 0) {
+        m_expectedWords = 0;
+        m_isLoading = false;
+        m_nextRoundBtn->setEnabled(true);
+        m_nextRoundBtn->setText("Перейти к следующему раунду");
+
         if (m_wordLabel->text() == "Загрузка...") {
             startNewRound();
         }
-        m_expectedWords = 0;
     }
 }
 
 void MainWindow::startNewRound()
 {
+    if (m_isLoading) return;
+
     if (m_system.getCardCount() > 0) {
         m_system.removeCorrectCards();
     }
@@ -211,6 +223,10 @@ void MainWindow::showRoundResults()
     m_roundResultsLabel->show();
     m_nextRoundBtn->show();
 
+    requestNewWord(20);
+
+    m_nextRoundBtn->setText("Загрузка новых слов...");
+
     QString resultsHtml = "<html><body><h2>Результаты раунда:</h2><ul>";
     for (const Card& card : m_system.getRoundResults()) {
         if (card.lastAnswerCorrect) {
@@ -222,6 +238,4 @@ void MainWindow::showRoundResults()
     resultsHtml += "</ul></body></html>";
 
     m_roundResultsLabel->setText(resultsHtml);
-
-    requestNewWord(20); 
 }

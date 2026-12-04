@@ -24,21 +24,25 @@ void Server::onClientReadyRead()
     if (!clientSocket) return;
 
     m_currentClient = clientSocket;
-    QByteArray data = clientSocket->readAll();
+    QString data = QString::fromUtf8(clientSocket->readAll());
 
-    if (data.contains("GET_WORD")) {
-        qDebug() << "Клиент запросил слова...";
-        for (int i = 0; i < 20; ++i) {
-            m_apiClient->fetchRandomWord();
+    if (data.startsWith("GET_WORD")) {
+        QStringList parts = data.split(" ");
+        int count = 20;
+        if (parts.size() > 1) {
+            count = parts[1].toInt();
         }
+
+        qDebug() << "Клиент запросил" << count << "слов...";
+        m_apiClient->fetchRandomWord();
     }
 }
 
-void Server::onApiWordReceived(const QString& word)
+void Server::onApiWordReceived(const QString& word, const QString& translation)
 {
-    qDebug() << "Отправляем клиенту слово:" << word;
     if (m_currentClient && m_currentClient->state() == QAbstractSocket::ConnectedState) {
-        m_currentClient->write((word + "\n").toUtf8());
+        QString data = word + ":" + translation + "\n";
+        m_currentClient->write(data.toUtf8());
         m_currentClient->flush();
     }
 }

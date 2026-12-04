@@ -14,7 +14,7 @@ protected:
 
 private slots:
     void onClientReadyRead();
-    void onApiWordReceived(const QString& word);
+    void onApiWordReceived(const QString& word, const QString& translation);
 
 private:
     ApiClient* m_apiClient;
