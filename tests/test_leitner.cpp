@@ -13,6 +13,7 @@ private slots:
     void testGetCardsForReview();
     void testInvalidIndex();
     void testMaxBoxLevel();
+    void testRemoveCorrectCards();
 };
 
 void TestLeitner::testAddCard()
@@ -93,6 +94,27 @@ void TestLeitner::testMaxBoxLevel()
     system.processAnswer(0, true);
 
     QCOMPARE(system.getCardCount(), 1);
+}
+
+void TestLeitner::testRemoveCorrectCards()
+{
+    LeitnerSystem system;
+    system.addCard("apple", "яблоко");
+    system.addCard("dog", "собака");
+    system.addCard("cat", "кот");
+
+    system.processAnswer(0, true);
+    system.processAnswer(1, false);
+    system.processAnswer(2, true);
+
+    QCOMPARE(system.getCardCount(), 3);
+
+    system.removeCorrectCards();
+
+    QCOMPARE(system.getCardCount(), 1);
+
+    QList<Card> remaining = system.getRoundResults();
+    QCOMPARE(remaining.first().word, QString("dog"));
 }
 
 QTEST_MAIN(TestLeitner)
